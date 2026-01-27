@@ -1,0 +1,98 @@
+# Workstation Automation Assistant - Default Configuration
+# Copy this to ~/.assistant_bot/config.yaml and customize.
+
+# Directories the bot is allowed to read/write.
+# FILE_WRITE and FILE_DELETE are restricted to these paths.
+allowed_directories:
+  - "~"
+
+# Directories the bot must NEVER touch (hard deny).
+denied_directories:
+  - "/etc"
+  - "/boot"
+  - "/sys"
+  - "/proc"
+  - "/sbin"
+  - "C:\\Windows"
+  - "C:\\Program Files"
+
+# Shell commands allowed without HIGH-risk confirmation.
+# Unknown commands always require explicit approval.
+allowed_shell_commands:
+  - ls
+  - dir
+  - cat
+  - type
+  - head
+  - tail
+  - grep
+  - rg
+  - find
+  - fd
+  - git
+  - python
+  - pip
+  - node
+  - npm
+  - echo
+  - pwd
+  - whoami
+  - date
+  - wc
+  - sort
+  - uniq
+  - diff
+  - curl
+  - wget
+  - tree
+  - du
+  - df
+
+# Patterns that are ALWAYS blocked (even if command root is allowed).
+denied_shell_patterns:
+  - "rm -rf /"
+  - "rm -rf /*"
+  - "mkfs"
+  - "dd if="
+  - ":(){"
+  - "format c:"
+  - "> /dev/sd"
+  - "chmod -R 777 /"
+  - "curl * | sh"
+  - "wget * | sh"
+  - "curl * | bash"
+  - "wget * | bash"
+  - ":(){ :|:& };:"
+
+# Default approval mode per capability:
+#   "session"    - ask once, then auto-approve for the session
+#   "ask"        - ask every time
+#   "always_ask" - ask every time, even for LOW risk
+capability_defaults:
+  FILE_READ: session
+  FILE_WRITE: ask
+  FILE_DELETE: always_ask
+  SHELL_RUN: ask
+  BROWSER_AUTOMATE: ask
+  APP_LAUNCH: ask
+  WORKFLOW_RUN: ask
+  SCHEDULER_RUN: always_ask
+
+# How risk levels map to approval behaviour:
+#   "pre_approve"     - no prompt needed
+#   "session_approve" - ask once per session
+#   "always_confirm"  - always prompt
+risk_thresholds:
+  LOW: pre_approve
+  MED: session_approve
+  HIGH: always_confirm
+
+# Browser automation settings
+browser:
+  headless: false
+  default_timeout_ms: 30000
+
+# Paths for internal storage
+ledger_path: "~/.assistant_bot/ledger.jsonl"
+workflow_dir: "~/.assistant_bot/workflows"
+schedule_dir: "~/.assistant_bot/schedules"
