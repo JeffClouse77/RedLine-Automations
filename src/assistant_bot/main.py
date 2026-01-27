@@ -13,6 +13,7 @@ from assistant_bot.core.policy import PolicyEngine, RiskLevel
 from assistant_bot.core.planner import Planner, Plan
 from assistant_bot.core.approvals import request_approval, ApprovalResult
 from assistant_bot.core.ledger import Ledger
+from assistant_bot.core.nlp import parse_intent, rewrite_for_planner
 from assistant_bot.skills.file_skill import FileSkill
 from assistant_bot.skills.shell_skill import ShellSkill
 from assistant_bot.skills.search_skill import SearchSkill
@@ -28,15 +29,13 @@ BANNER = r"""
   ║       Local-first · Permissioned · Safe          ║
   ╚══════════════════════════════════════════════════╝
 
-  Type a request, or use one of these commands:
-    help       - show available commands
-    skills     - list registered skills
-    caps       - show capability registry
-    ledger     - show recent action log
-    workflows  - list saved workflows
-    panic      - stop all running tasks
-    dry-run    - toggle dry-run mode
-    quit/exit  - exit the assistant
+  Talk to me in plain language! Examples:
+    "What's in my Downloads folder?"
+    "Find all TODO comments in this project"
+    "Run git status"
+    "Organize my files by type"
+
+  Commands: help, skills, caps, ledger, workflows, panic, dry-run, quit
 """
 
 HELP_TEXT = """
@@ -154,19 +153,43 @@ class Assistant:
             self._shutdown()
             return
 
-        # --- Task processing ---
+        # --- Natural language processing ---
         self._process_request(stripped)
 
     def _process_request(self, user_input: str) -> None:
-        """Generate plan, get approval, execute."""
+        """Parse with NLP, generate plan, get approval, execute."""
+        # Step 0: NLP parsing
+        intent = parse_intent(user_input)
+
+        # Handle conversational intents
+        if intent.is_meta:
+            print(f"\n{intent.conversational_response}")
+            return
+
+        # Rewrite to planner-friendly input
+        planner_input = rewrite_for_planner(intent)
+        if not planner_input:
+            planner_input = user_input
+
         # Step 1: Plan
         print("\n--- Planning ---")
-        plan = self.planner.create_plan(user_input, dry_run=self.dry_run)
+        if intent.confidence > 0.5:
+            print(f"  Understood: {intent.subject}")
+
+        plan = self.planner.create_plan(planner_input, dry_run=self.dry_run)
         self._last_plan = plan
+
+        # Fallback: try original text if rewrite didn't match
+        if not plan.actions and planner_input != user_input:
+            plan = self.planner.create_plan(user_input, dry_run=self.dry_run)
+            self._last_plan = plan
 
         if not plan.actions:
             print("I couldn't generate a plan for that request.")
-            print("Try being more specific, or type 'help' for available commands.")
+            print("Try being more specific, for example:")
+            print('  "List files in ~/Downloads"')
+            print('  "Run git status"')
+            print('  "Search for TODO in ."')
             return
 
         # Step 2: Show plan
@@ -324,8 +347,16 @@ def main():
     parser.add_argument("--config", "-c", help="Path to config YAML file")
     parser.add_argument("--dry-run", action="store_true", help="Plan only, don't execute")
     parser.add_argument("--yes-low-risk", action="store_true", help="Auto-approve LOW risk actions")
+    parser.add_argument("--web", action="store_true", help="Launch the web chat UI instead of CLI")
+    parser.add_argument("--port", type=int, default=5000, help="Port for web UI (default: 5000)")
     parser.add_argument("command", nargs="*", help="One-shot command (or enter interactive mode)")
     args = parser.parse_args()
+
+    # Web UI mode
+    if args.web:
+        from assistant_bot.web.app import run_web
+        run_web(config_path=args.config, port=args.port)
+        return
 
     assistant = Assistant(
         config_path=args.config,
